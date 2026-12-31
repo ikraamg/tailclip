@@ -13,7 +13,7 @@ class Center < Sinatra::Base
 
     def reset!
       @clip = nil
-      @seq = 0
+      @seq = Time.now.to_i
       @listeners = []
       @lock = Mutex.new
     end

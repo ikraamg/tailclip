@@ -25,13 +25,23 @@ RSpec.describe Center do
     it 'tells listeners which device sent it' do
       described_class.listeners << listener
       post_text
-      expect(listener.first).to eq "event: clip\ndata: #{{ type: 'text/plain', device: 'macbook', seq: 1 }.to_json}\n\n"
+      expect(listener.first).to eq "event: clip\ndata: #{{ type: 'text/plain', device: 'macbook', seq: described_class.clip[:seq] }.to_json}\n\n"
     end
 
     it 'numbers clips in order' do
       described_class.listeners << listener
       2.times { post '/clip', 'hello', 'CONTENT_TYPE' => 'text/plain', 'HTTP_X_DEVICE' => 'macbook' }
-      expect(listener.last).to include '"seq":2'
+      first, second = listener.map { it[/"seq":(\d+)/, 1].to_i }
+      expect(second).to eq first + 1
+    end
+
+    it 'numbers clips above the earlier ones after a restart, because Sync skips numbers it has passed' do
+      2.times { post '/clip', 'hello', 'CONTENT_TYPE' => 'text/plain', 'HTTP_X_DEVICE' => 'macbook' }
+      before_restart = described_class.clip[:seq]
+      allow(Time).to receive(:now).and_return(Time.now + 60)
+      described_class.reset!
+      post '/clip', 'hello', 'CONTENT_TYPE' => 'text/plain', 'HTTP_X_DEVICE' => 'macbook'
+      expect(described_class.clip[:seq]).to be > before_restart
     end
 
     it 'rejects a type it cannot store' do
@@ -65,7 +75,7 @@ RSpec.describe Center do
     it 'names the device and sequence in headers' do
       post_text
       get '/clip'
-      expect(last_response.headers.slice('x-device', 'x-seq')).to eq('x-device' => 'macbook', 'x-seq' => '1')
+      expect(last_response.headers.slice('x-device', 'x-seq')).to eq('x-device' => 'macbook', 'x-seq' => described_class.clip[:seq].to_s)
     end
 
     it 'is never cached' do
